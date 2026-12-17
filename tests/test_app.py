@@ -27,6 +27,15 @@ def test_app_next_verse_button_rotates_bible_verse():
     assert any("James 1:5" in md.value for md in at.markdown)
 
 
+def test_app_verse_topic_filter_switches_topic_and_resets_index():
+    at = AppTest.from_file(APP_PATH, default_timeout=10).run()
+    at.button(key="next_verse_btn").click().run()
+    assert any("James 1:5" in md.value for md in at.markdown)
+    at.segmented_control(key="verse_topic").set_value("Peace").run()
+    assert not at.exception
+    assert any("John 14:27" in md.value for md in at.markdown)
+
+
 def test_app_switch_to_ragie_shows_both_keys():
     at = AppTest.from_file(APP_PATH, default_timeout=10).run()
     at.segmented_control(key="provider").set_value("Ragie + Claude").run()

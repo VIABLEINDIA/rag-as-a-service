@@ -25,33 +25,66 @@ PROVIDER_GEMINI = "Google Gemini"
 PROVIDER_RAGIE = "Ragie + Claude"
 MODEL_CHOICES = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]
 
-# Public-domain King James Version (KJV) verses for reflection
-BIBLE_VERSES: List[Tuple[str, str]] = [
-    (
-        "Thy word is a lamp unto my feet, and a light unto my path.",
-        "Psalm 119:105 (KJV)",
-    ),
-    (
-        "If any of you lack wisdom, let him ask of God, that giveth to all men liberally, and upbraideth not; and it shall be given him.",
-        "James 1:5 (KJV)",
-    ),
-    (
-        "Ask, and it shall be given you; seek, and ye shall find; knock, and it shall be opened unto you.",
-        "Matthew 7:7 (KJV)",
-    ),
-    (
-        "Trust in the LORD with all thine heart; and lean not unto thine own understanding.",
-        "Proverbs 3:5 (KJV)",
-    ),
-    (
-        "And ye shall know the truth, and the truth shall make you free.",
-        "John 8:32 (KJV)",
-    ),
-    (
-        "For the LORD giveth wisdom: out of his mouth cometh knowledge and understanding.",
-        "Proverbs 2:6 (KJV)",
-    ),
-]
+# Public-domain King James Version (KJV) verses grouped by topic
+BIBLE_VERSES_BY_TOPIC: Dict[str, List[Tuple[str, str]]] = {
+    "Wisdom": [
+        (
+            "Thy word is a lamp unto my feet, and a light unto my path.",
+            "Psalm 119:105 (KJV)",
+        ),
+        (
+            "If any of you lack wisdom, let him ask of God, that giveth to all men liberally, and upbraideth not; and it shall be given him.",
+            "James 1:5 (KJV)",
+        ),
+        (
+            "For the LORD giveth wisdom: out of his mouth cometh knowledge and understanding.",
+            "Proverbs 2:6 (KJV)",
+        ),
+    ],
+    "Peace": [
+        (
+            "Peace I leave with you, my peace I give unto you: not as the world giveth, give I unto you. Let not your heart be troubled, neither let it be afraid.",
+            "John 14:27 (KJV)",
+        ),
+        (
+            "Thou wilt keep him in perfect peace, whose mind is stayed on thee: because he trusteth in thee.",
+            "Isaiah 26:3 (KJV)",
+        ),
+        (
+            "The LORD is my shepherd; I shall not want. He maketh me to lie down in green pastures: he leadeth me beside the still waters.",
+            "Psalm 23:1–2 (KJV)",
+        ),
+    ],
+    "Faith": [
+        (
+            "Trust in the LORD with all thine heart; and lean not unto thine own understanding.",
+            "Proverbs 3:5 (KJV)",
+        ),
+        (
+            "Now faith is the substance of things hoped for, the evidence of things not seen.",
+            "Hebrews 11:1 (KJV)",
+        ),
+        (
+            "Ask, and it shall be given you; seek, and ye shall find; knock, and it shall be opened unto you.",
+            "Matthew 7:7 (KJV)",
+        ),
+    ],
+    "Strength": [
+        (
+            "Fear thou not; for I am with thee: be not dismayed; for I am thy God: I will strengthen thee; yea, I will help thee.",
+            "Isaiah 41:10 (KJV)",
+        ),
+        (
+            "God is our refuge and strength, a very present help in trouble.",
+            "Psalm 46:1 (KJV)",
+        ),
+        (
+            "Be strong and of a good courage; be not afraid, neither be thou dismayed: for the LORD thy God is with thee whithersoever thou goest.",
+            "Joshua 1:9 (KJV)",
+        ),
+    ],
+}
+VERSE_TOPICS = list(BIBLE_VERSES_BY_TOPIC.keys())
 
 DOUBT_SUGGESTIONS: Dict[str, str] = {
     ":material/summarize: Summarize key message": "Summarize the main message and key points from the uploaded documents.",
@@ -180,15 +213,17 @@ def sidebar() -> str:
     return provider
 
 
+def reset_verse_index() -> None:
+    st.session_state.verse_index = 0
+
+
 def next_verse() -> None:
-    st.session_state.verse_index = (
-        st.session_state.verse_index + 1
-    ) % len(BIBLE_VERSES)
+    topic = st.session_state.get("verse_topic") or VERSE_TOPICS[0]
+    verses = BIBLE_VERSES_BY_TOPIC.get(topic, BIBLE_VERSES_BY_TOPIC[VERSE_TOPICS[0]])
+    st.session_state.verse_index = (st.session_state.verse_index + 1) % len(verses)
 
 
 def render_bible_verse() -> None:
-    idx = st.session_state.verse_index % len(BIBLE_VERSES)
-    verse_text, verse_ref = BIBLE_VERSES[idx]
     with st.container(border=True):
         header_col, btn_col = st.columns([5, 2], vertical_alignment="center")
         header_col.markdown("#### :material/auto_stories: Daily Bible verse")
@@ -201,8 +236,24 @@ def render_bible_verse() -> None:
                     key="next_verse_btn",
                     on_click=next_verse,
                 )
-        st.markdown(f"> *“{verse_text}”*")
-        st.markdown(f":orange-badge[{verse_ref}]")
+
+        topic = st.segmented_control(
+            "Verse topic",
+            VERSE_TOPICS,
+            default=VERSE_TOPICS[0],
+            label_visibility="collapsed",
+            key="verse_topic",
+            on_change=reset_verse_index,
+        )
+        active_topic = topic or VERSE_TOPICS[0]
+        verses = BIBLE_VERSES_BY_TOPIC[active_topic]
+        idx = st.session_state.verse_index % len(verses)
+        verse_text, verse_ref = verses[idx]
+
+        st.markdown(f"### *“{verse_text}”*")
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.markdown(f":orange-badge[{verse_ref}]")
+            st.caption(f"{active_topic} · {idx + 1} of {len(verses)}")
 
 
 def upload_form_panel(pipeline: Pipeline, is_gemini: bool, form_key: str) -> None:
