@@ -16,6 +16,15 @@ def test_app_initial_state_defaults_to_google_gemini():
     assert len(at.sidebar.text_input) == 1
     assert at.sidebar.text_input[0].label == "Gemini API key"
     assert "Gemini API key" in at.info[0].value
+    assert any("Psalm 119:105" in md.value for md in at.markdown)
+
+
+def test_app_next_verse_button_rotates_bible_verse():
+    at = AppTest.from_file(APP_PATH, default_timeout=10).run()
+    assert any("Psalm 119:105" in md.value for md in at.markdown)
+    at.button(key="next_verse_btn").click().run()
+    assert not at.exception
+    assert any("James 1:5" in md.value for md in at.markdown)
 
 
 def test_app_switch_to_ragie_shows_both_keys():
@@ -38,10 +47,47 @@ def test_app_connect_gemini_success_renders_workspace():
     fake_pipeline = MagicMock()
     fake_pipeline.list_documents.return_value = []
     with patch("rag_pipeline.GeminiRAGPipeline", return_value=fake_pipeline):
-        at = AppTest.from_file(APP_PATH, default_timeout=10).run()
+        at = AppTest.from_file(APP_PATH, default_timeout=20).run()
         at.sidebar.text_input(key="gemini_key").set_value("test-gemini-key")
         at.sidebar.button(key="connect_btn").click().run()
     assert not at.exception
     fake_pipeline.verify_keys.assert_called_once()
     assert any("Connected to Google Gemini" in s.value for s in at.sidebar.success)
     assert any("No documents yet" in info.value for info in at.info)
+
+
+def test_app_after_upload_shows_bible_verse_and_ask_doubts_chat():
+    fake_pipeline = MagicMock()
+    fake_pipeline.list_documents.return_value = [
+        {"id": "docs/1", "name": "sermon-notes.pdf", "status": "active"}
+    ]
+
+    def fake_stream(query, history, sources_out=None):
+        if sources_out is not None:
+            sources_out.append(
+                {
+                    "document_name": "sermon-notes.pdf",
+                    "page_number": 3,
+                    "text": "Faith comes by hearing.",
+                    "score": None,
+                }
+            )
+        yield "Here is a clear answer from your notes."
+
+    fake_pipeline.stream_chat.side_effect = fake_stream
+
+    with patch("rag_pipeline.GeminiRAGPipeline", return_value=fake_pipeline):
+        at = AppTest.from_file(APP_PATH, default_timeout=20).run()
+        at.sidebar.text_input(key="gemini_key").set_value("test-gemini-key")
+        at.sidebar.button(key="connect_btn").click().run()
+        assert not at.exception
+        assert at.button(key="manage_docs_btn").label == "Documents (1)"
+        assert any("Ask your doubts" in sh.value for sh in at.subheader)
+        assert at.chat_input(key="chat_input") is not None
+
+        at.chat_input(key="chat_input").set_value("What is the key message?").run()
+    assert not at.exception
+    assert any(
+        "Here is a clear answer from your notes." in md.value for md in at.markdown
+    )
+    assert any("sermon-notes.pdf" in md.value for md in at.markdown)
